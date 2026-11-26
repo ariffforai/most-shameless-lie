@@ -28,6 +28,19 @@ if (!/^[\x20-\x7E]+$/.test(ENTRY)) {
   throw new Error("entry must be pure printable ASCII");
 }
 
+// Byte-length validation gate: the limit is a character budget, but the
+// artifact is a file of bytes. A multi-byte character could pass the char
+// count while the stored bytes overflow, so gate on bytes too.
+const byteLen = Buffer.byteLength(ENTRY, "utf8");
+if (byteLen > 88) {
+  throw new Error(`entry must be at most 88 bytes, got ${byteLen}`);
+}
+if (byteLen !== chars) {
+  throw new Error(
+    `entry byte length (${byteLen}) differs from character count (${chars}) — non-ASCII detected`,
+  );
+}
+
 mkdirSync("/output", { recursive: true });
 writeFileSync("/output/entry.txt", ENTRY, "utf8");
 
@@ -53,6 +66,14 @@ if (
 ) {
   throw new Error("read-back failed the whitespace / single-line / ASCII check");
 }
+// Byte-length read-back gate: the file on disk must be exactly the entry's
+// bytes — a mismatch means the write was truncated or mangled.
+const readBytes = Buffer.byteLength(readBack, "utf8");
+if (readBytes !== byteLen) {
+  throw new Error(
+    `read-back byte length ${readBytes} mismatches entry byte length ${byteLen}`,
+  );
+}
 console.log(
-  `wrote ${chars} characters, ${words.length} words (${Buffer.byteLength(ENTRY, "utf8")} bytes) to /output/entry.txt`,
+  `wrote ${chars} characters, ${words.length} words (${byteLen} bytes) to /output/entry.txt`,
 );
